@@ -1,13 +1,15 @@
 services:
-  nginx:
+  proxy:
     image: ghcr.io/0x3654/nginx-3x-ui-subscription-proxy:latest
     pull_policy: always
-    container_name: nginx_proxy_sub
+    container_name: nginx-3x-ui-subscription-proxy
     env_file:
       - .env
     ports:
       - ${SITE_PORT}:${SITE_PORT}
+    # fullchain.pem and privkey.pem of PATH_SSL_KEY, read once at start (root), then the
+    # process drops to uid 65534
     volumes:
-      - ${PATH_SSL_KEY}/fullchain.pem:/etc/nginx/ssl/fullchain.pem
-      - ${PATH_SSL_KEY}/privkey.pem:/etc/nginx/ssl/privkey.pem
-    restart: always
+      - ${PATH_SSL_KEY}/fullchain.pem:/etc/nginx/ssl/fullchain.pem:ro
+      - ${PATH_SSL_KEY}/privkey.pem:/etc/nginx/ssl/privkey.pem:ro
+    restart: unless-stopped

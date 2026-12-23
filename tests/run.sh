@@ -9,7 +9,7 @@ IMG=subproxy-under-test
 NET=subproxy-test-net
 UP=subproxy-test-upstream
 TMP="$(mktemp -d)"
-chmod 755 "$TMP"  # docker должен читать смонтированные серты
+chmod 755 "$TMP"  # docker must read the mounted certificates
 
 cleanup() {
   docker rm -f "$UP" $(docker ps -aq --filter label=subproxy-test=1) >/dev/null 2>&1 || true
@@ -25,7 +25,7 @@ assert_eq() { [ "$2" = "$3" ] && ok "$1" || bad "$1 — expected [$3], got [$2]"
 assert_contains() { case "$2" in *"$3"*) ok "$1" ;; *) bad "$1 — [$3] not found in [$2]" ;; esac; }
 assert_absent() { case "$2" in *"$3"*) bad "$1 — [$3] should not be in [$2]" ;; *) ok "$1" ;; esac; }
 
-wait_up() { # wait_up <container> — ждать, пока порт 8080 внутри примет соединения
+wait_up() { # wait_up <container> - wait until port 8080 accepts connections inside
   for _ in $(seq 1 50); do
     docker exec "$1" python -c "import socket; socket.create_connection(('127.0.0.1',8080),1)" >/dev/null 2>&1 && return 0
     sleep 0.2
@@ -34,12 +34,24 @@ wait_up() { # wait_up <container> — ждать, пока порт 8080 вну�
 }
 
 echo "==> building image"
-docker build -q -t "$IMG" -f "$DIR/../src/Dockerfile" "$DIR/.." >/dev/null
+# The Dockerfile at the repo root; override both to test another build:
+#   DOCKERFILE="$DIR/../Dockerfile.alt" CTX="$DIR/.." tests/run.sh
+DOCKERFILE="${DOCKERFILE:-$DIR/../Dockerfile}"
+CTX="${CTX:-$DIR/..}"
+docker build -q -t "$IMG" -f "$DOCKERFILE" "$CTX" >/dev/null
 
-# VERIFY_UPSTREAM_TLS=on требует CA-бандл в образе — без него все https-апстримы
-# падают с "unable to get local issuer certificate" (инцидент 2026-10-07)
-docker run --rm --entrypoint sh "$IMG" -c 'test -s /etc/ssl/certs/ca-certificates.crt' \
-  && echo "  ok: CA bundle present" || { echo "  FAIL: no CA bundle in image"; exit 1; }
+# VERIFY_UPSTREAM_TLS=on needs the CA bundle in the image: without it every
+# https upstream fails with "unable to get local issuer certificate"
+# (incident 2026-10-07 of the OpenResty build). The scratch image has no sh,
+# so the binary checks the bundle itself (ca-bundle subcommand); the sh
+# branch keeps images with a shell testable too.
+if docker run --rm --entrypoint sh "$IMG" -c 'test -s /etc/ssl/certs/ca-certificates.crt' 2>/dev/null; then
+  echo "  ok: CA bundle present"
+elif docker run --rm --entrypoint /usr/local/bin/subscription-proxy "$IMG" ca-bundle; then
+  echo "  ok: CA bundle present"
+else
+  echo "  FAIL: no CA bundle in image"; exit 1
+fi
 
 echo "==> starting fake 3x-ui upstream"
 docker network create "$NET" >/dev/null
@@ -149,16 +161,18 @@ assert_eq "healthz body" "$hz" "ok"
 px_stop hz
 
 echo "== case 9: https upstream verifies against the trusted CA"
-# Регрессия инцидента 2026-10-07: cosocket-верификация без директивы
-# lua_ssl_trusted_certificate роняет все https-апстримы. Апстрим подписан
-# тестовым CA, который смонтирован поверх системного бандла прокси.
+# Regression for the 2026-10-07 incident: upstream TLS verification without the
+# CA bundle dropped every https upstream. The upstream is signed by a test CA that is
+# mounted over the system bundle of the proxy.
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=test-ca" \
   -keyout "$TMP/ca.key" -out "$TMP/ca.crt" >/dev/null 2>&1
 openssl req -newkey rsa:2048 -nodes -subj "/CN=uphttps" \
   -addext "subjectAltName=DNS:uphttps" \
   -keyout "$TMP/srv.key" -out "$TMP/srv.csr" >/dev/null 2>&1
 openssl x509 -req -in "$TMP/srv.csr" -CA "$TMP/ca.crt" -CAkey "$TMP/ca.key" \
-  -CAcreateserial -days 1 -out "$TMP/srv.crt" >/dev/null 2>&1
+  -CAcreateserial -days 1 -extfile <(printf 'subjectAltName=DNS:uphttps\n') -out "$TMP/srv.crt" >/dev/null 2>&1
+# extfile is mandatory: x509 -req does not copy the SAN from the CSR, and the proxy
+# verifies the host name (the former Lua cosocket client checked the chain only)
 chmod 644 "$TMP"/*.crt "$TMP"/*.key
 docker run -d --rm --name "$UP-https" --net "$NET" --network-alias uphttps -l subproxy-test=1 \
   -v "$DIR/upstream.py:/upstream.py:ro" \

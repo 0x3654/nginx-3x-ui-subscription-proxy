@@ -1,10 +1,10 @@
-.git
-.github
+*.md
 .ansible
 .claude
-tests
-dist
-*.md
-docker-compose.yml
-generate-env.sh
 .env*
+.git
+.github
+dist
+docker-compose.yml
+target
+tests

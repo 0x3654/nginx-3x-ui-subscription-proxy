@@ -1,36 +1,17 @@
-*.pyc
-__pycache__/
-/htmlcov/
-*/venv/
-*/.venv/
-static/
-testy-static/
-media/
-/pg-data/
-/redis_data/
+# secrets and local configuration
 .env
-.env.local
-db.sqlite3
-.DS_Store
-.idea
-.coverage
-.vscode
-.pytest_cache
-grafana-data
-loki-data
-node_modules/
-testy_static/dist/*.html
-*.egg-info/
-*.egg
-volumes/
-nginx/*.crt
-nginx/*.key
-/.env.prod
-/.gitlab-ci.yml
-/.gitleaks.toml
-/.gitleaksignore
-/backend/user_activity.log
-celerybeat-schedule
-*.ansible
+.env.*
+!.env.template
+
+# rust build artifacts
+/target/
+
+# local tooling
+.ansible/
 .claude/
-.wip.patch
+*.retry
+
+# os / editor
+.DS_Store
+.idea/
+.vscode/

@@ -1,0 +1,28 @@
+[package]
+name = "subscription-proxy"
+version = "2.0.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT"
+description = "Merges 3x-ui subscriptions from several servers into one endpoint"
+repository = "https://github.com/0x3654/nginx-3x-ui-subscription-proxy"
+readme = "README.md"
+publish = false
+
+[dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+axum-server = { version = "0.7", default-features = false, features = ["tls-rustls-no-provider"] }
+base64 = "0.22"
+futures-util = { version = "0.3", default-features = false }
+libc = "0.2"
+# http1 only (the Lua cosocket client was HTTP/1.1), roots from the system
+# CA bundle (/etc/ssl/certs/ca-certificates.crt), ring as the crypto provider
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+tokio = { version = "1", features = ["rt", "net", "signal", "time", "macros"] }
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+strip = "symbols"

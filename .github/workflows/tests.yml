@@ -15,5 +15,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      # unit tests run inside the image build (Dockerfile test stage), then the
+      # docker smoke suite: fake 3x-ui upstream, 10 cases
       - name: Run docker smoke test suite
         run: tests/run.sh
